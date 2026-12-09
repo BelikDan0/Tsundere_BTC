@@ -22,14 +22,20 @@ export const AI_PROVIDER_OPTIONS: AiProviderOption[] = [
   {
     id: 'gemini',
     displayName: 'Google Gemini (по умолчанию)',
-    defaultModels: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash'],
+    defaultModels: [
+      'gemini-2.5-flash',
+      'gemini-2.5-pro',
+      'gemini-2.0-flash',
+      'gemini-1.5-pro',
+      'gemini-1.5-flash'
+    ],
     defaultBaseUrl: 'https://generativelanguage.googleapis.com/v1beta',
     keyPlaceholder: 'AIza… (или оставьте пустым для базового ключа)'
   },
   {
     id: 'openai',
     displayName: 'OpenAI (ChatGPT)',
-    defaultModels: ['gpt-4o-mini', 'gpt-4o', 'o3-mini'],
+    defaultModels: ['gpt-4o-mini', 'gpt-4o', 'o3-mini', 'gpt-4-turbo'],
     defaultBaseUrl: 'https://api.openai.com/v1',
     keyPlaceholder: 'sk-proj-…'
   },
@@ -43,14 +49,24 @@ export const AI_PROVIDER_OPTIONS: AiProviderOption[] = [
   {
     id: 'anthropic',
     displayName: 'Anthropic (Claude)',
-    defaultModels: ['claude-3-5-sonnet-latest', 'claude-3-5-haiku-latest'],
+    defaultModels: [
+      'claude-3-5-sonnet-latest',
+      'claude-3-5-haiku-latest',
+      'claude-3-7-sonnet-latest'
+    ],
     defaultBaseUrl: 'https://api.anthropic.com/v1',
     keyPlaceholder: 'sk-ant-…'
   },
   {
     id: 'gigachat_custom',
     displayName: 'GigaChat / Свой OpenAI-совместимый API',
-    defaultModels: ['GigaChat-Pro', 'GigaChat', 'google/gemini-2.5-flash', 'deepseek/deepseek-r1'],
+    defaultModels: [
+      'GigaChat-Pro',
+      'GigaChat',
+      'google/gemini-2.5-flash',
+      'deepseek/deepseek-r1',
+      'openai/gpt-4o-mini'
+    ],
     defaultBaseUrl: 'https://openrouter.ai/api/v1',
     keyPlaceholder: 'Bearer-токен или API-ключ прокси…'
   }
@@ -61,6 +77,28 @@ export interface AiRequestConfig {
   apiKey: string;
   model: string;
   customBaseUrl?: string;
+}
+
+const NON_TEXT_MODEL_KEYWORDS = [
+  'tts',
+  'image',
+  'imagen',
+  'embedding',
+  'whisper',
+  'dall-e',
+  'audio',
+  'moderation',
+  'aqa',
+  'veo',
+  'vision-preview',
+  'realtime',
+  'transcribe'
+];
+
+export function isTextGenerationModelId(modelId: string): boolean {
+  const lower = modelId.toLowerCase().trim();
+  if (!lower) return false;
+  return !NON_TEXT_MODEL_KEYWORDS.some((kw) => lower.includes(kw));
 }
 
 export async function fetchProviderModels(config: AiRequestConfig): Promise<string[]> {
@@ -82,16 +120,23 @@ export async function fetchProviderModels(config: AiRequestConfig): Promise<stri
       const methods: string[] = item?.supportedGenerationMethods || [];
       if (methods.includes('generateContent') && typeof item?.name === 'string') {
         const shortName = item.name.replace(/^models\//, '');
-        if (shortName.startsWith('gemini')) {
+        if (shortName.startsWith('gemini') && isTextGenerationModelId(shortName)) {
           models.push(shortName);
         }
       }
     }
-    return models.length > 0 ? models : ['gemini-2.5-flash', 'gemini-2.5-pro'];
+    const unique = Array.from(new Set(models));
+    return unique.length > 0
+      ? unique
+      : ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash'];
   }
 
   if (config.provider === 'anthropic') {
-    return ['claude-3-5-sonnet-latest', 'claude-3-5-haiku-latest'];
+    return [
+      'claude-3-5-sonnet-latest',
+      'claude-3-5-haiku-latest',
+      'claude-3-7-sonnet-latest'
+    ];
   }
 
   const baseUrl =
@@ -110,8 +155,11 @@ export async function fetchProviderModels(config: AiRequestConfig): Promise<stri
   const data = await res.json();
   const list: string[] = (data?.data || [])
     .map((m: { id?: string }) => m?.id || '')
-    .filter((id: string) => Boolean(id));
-  return list;
+    .filter((id: string) => Boolean(id) && isTextGenerationModelId(id));
+  const unique = Array.from(new Set(list));
+  return unique.length > 0
+    ? unique
+    : AI_PROVIDER_OPTIONS.find((p) => p.id === config.provider)?.defaultModels || [];
 }
 
 export async function sendAiCompletion(
