@@ -1,0 +1,67 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Build Web & Capacitor or Native Android Project (Tsundere BTC)
+        run: |
+          if [ -f "public/icon.png" ]; then
+            mkdir -p assets
+            cp public/icon.png assets/icon-only.png
+            cp public/icon.png assets/icon-foreground.png
+          fi
+          if [ -f "package.json" ]; then
+            npm install
+            npm run build
+            npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/assets
+            if [ ! -d "android" ]; then
+              npx cap add android
+            fi
+            npx cap sync android
+            if [ -f "assets/icon-only.png" ]; then
+              npx @capacitor/assets generate --android --iconBackgroundColor '#0B0E11' --iconBackgroundColorDark '#0B0E11'
+            fi
+            MANIFEST="android/app/src/main/AndroidManifest.xml"
+            if [ -f "$MANIFEST" ]; then
+              for PERM in INTERNET POST_NOTIFICATIONS FOREGROUND_SERVICE WAKE_LOCK REQUEST_IGNORE_BATTERY_OPTIMIZATIONS; do
+                if ! grep -q "android.permission.$PERM" "$MANIFEST"; then
+                  sed -i "s|<application|<uses-permission android:name=\"android.permission.$PERM\" />\n    <application|" "$MANIFEST"
+                fi
+              done
+            fi
+            cd android
+            chmod +x gradlew
+            ./gradlew assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk ../app-debug.apk
+          else
+            chmod +x gradlew
+            ./gradlew assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk ./app-debug.apk
+          fi
+
+      - name: Upload app-debug.apk Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tsundere-btc-app-debug-apk
+          path: app-debug.apk

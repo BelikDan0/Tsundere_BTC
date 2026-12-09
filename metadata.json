@@ -1,0 +1,6 @@
+{
+  "name": "Tsundere BTC",
+  "description": "Живой крипто-терминал Tsundere BTC (BTCUSDT на Bybit) с посекундным графиком, радаром, ликвидациями и ИИ-аналитиком",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

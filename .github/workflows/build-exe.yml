@@ -1,0 +1,66 @@
+name: Build Windows Portable EXE
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+jobs:
+  build-exe:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies and build web bundle
+        run: |
+          npm install
+          npm run build
+
+      - name: Install Electron & Electron Builder
+        run: |
+          npm install --save-dev electron electron-builder
+
+      - name: Configure package.json for Tsundere BTC Electron portable build
+        run: |
+          node -e '
+            const fs = require("fs");
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            pkg.name = "tsundere-btc";
+            pkg.main = "electron/main.cjs";
+            pkg.author = pkg.author || "Tsundere BTC";
+            pkg.description = pkg.description || "Tsundere BTC Bybit Live Terminal";
+            pkg.build = {
+              appId: "com.tsunderebtc.app",
+              productName: "Tsundere BTC",
+              directories: {
+                output: "release"
+              },
+              files: [
+                "dist/**/*",
+                "public/**/*",
+                "electron/**/*"
+              ],
+              win: {
+                target: "portable",
+                icon: "public/icon.png"
+              }
+            };
+            fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2));
+          '
+
+      - name: Package Portable Windows EXE
+        run: |
+          npx electron-builder --win portable --x64
+
+      - name: Upload Windows EXE Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tsundere-btc-windows-portable-exe
+          path: release/*.exe
