@@ -10,11 +10,108 @@
 
 export type AiProviderId = 'gemini' | 'openai' | 'deepseek' | 'anthropic' | 'gigachat_custom';
 
+export interface AiProviderOption {
+  id: AiProviderId;
+  displayName: string;
+  defaultModels: string[];
+  defaultBaseUrl: string;
+  keyPlaceholder: string;
+}
+
+export const AI_PROVIDER_OPTIONS: AiProviderOption[] = [
+  {
+    id: 'gemini',
+    displayName: 'Google Gemini (по умолчанию)',
+    defaultModels: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash'],
+    defaultBaseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+    keyPlaceholder: 'AIza… (или оставьте пустым для базового ключа)'
+  },
+  {
+    id: 'openai',
+    displayName: 'OpenAI (ChatGPT)',
+    defaultModels: ['gpt-4o-mini', 'gpt-4o', 'o3-mini'],
+    defaultBaseUrl: 'https://api.openai.com/v1',
+    keyPlaceholder: 'sk-proj-…'
+  },
+  {
+    id: 'deepseek',
+    displayName: 'DeepSeek',
+    defaultModels: ['deepseek-chat', 'deepseek-reasoner'],
+    defaultBaseUrl: 'https://api.deepseek.com',
+    keyPlaceholder: 'sk-…'
+  },
+  {
+    id: 'anthropic',
+    displayName: 'Anthropic (Claude)',
+    defaultModels: ['claude-3-5-sonnet-latest', 'claude-3-5-haiku-latest'],
+    defaultBaseUrl: 'https://api.anthropic.com/v1',
+    keyPlaceholder: 'sk-ant-…'
+  },
+  {
+    id: 'gigachat_custom',
+    displayName: 'GigaChat / Свой OpenAI-совместимый API',
+    defaultModels: ['GigaChat-Pro', 'GigaChat', 'google/gemini-2.5-flash', 'deepseek/deepseek-r1'],
+    defaultBaseUrl: 'https://openrouter.ai/api/v1',
+    keyPlaceholder: 'Bearer-токен или API-ключ прокси…'
+  }
+];
+
 export interface AiRequestConfig {
   provider: AiProviderId;
   apiKey: string;
   model: string;
   customBaseUrl?: string;
+}
+
+export async function fetchProviderModels(config: AiRequestConfig): Promise<string[]> {
+  const cleanKey = config.apiKey.trim();
+  if (!cleanKey) {
+    throw new Error('Сначала укажите API-ключ провайдера.');
+  }
+
+  if (config.provider === 'gemini') {
+    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models', {
+      headers: {
+        'x-goog-api-key': cleanKey
+      }
+    });
+    if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);
+    const data = await res.json();
+    const models: string[] = [];
+    for (const item of data?.models || []) {
+      const methods: string[] = item?.supportedGenerationMethods || [];
+      if (methods.includes('generateContent') && typeof item?.name === 'string') {
+        const shortName = item.name.replace(/^models\//, '');
+        if (shortName.startsWith('gemini')) {
+          models.push(shortName);
+        }
+      }
+    }
+    return models.length > 0 ? models : ['gemini-2.5-flash', 'gemini-2.5-pro'];
+  }
+
+  if (config.provider === 'anthropic') {
+    return ['claude-3-5-sonnet-latest', 'claude-3-5-haiku-latest'];
+  }
+
+  const baseUrl =
+    config.provider === 'openai'
+      ? 'https://api.openai.com/v1'
+      : config.provider === 'deepseek'
+        ? 'https://api.deepseek.com'
+        : (config.customBaseUrl || 'https://openrouter.ai/api/v1').replace(/\/+$/, '');
+
+  const res = await fetch(`${baseUrl}/models`, {
+    headers: {
+      Authorization: `Bearer ${cleanKey}`
+    }
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  const list: string[] = (data?.data || [])
+    .map((m: { id?: string }) => m?.id || '')
+    .filter((id: string) => Boolean(id));
+  return list;
 }
 
 export async function sendAiCompletion(
@@ -25,6 +122,9 @@ export async function sendAiCompletion(
 ): Promise<string> {
   const cleanKey = config.apiKey.trim();
   const cleanModel = config.model.trim();
+  if (!cleanKey) {
+    throw new Error('Не указан API-ключ или Bearer-токен для выбранного ИИ-провайдера.');
+  }
 
   if (config.provider === 'gemini') {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${cleanModel}:generateContent`;
@@ -108,7 +208,7 @@ export async function testAiProvider(config: AiRequestConfig): Promise<{ ok: boo
   const start = performance.now();
   const reply = await sendAiCompletion(
     config,
-    'Ты — помощник крипто-терминала.',
+    'Ты — помощник крипто-терминала Tsundere BTC.',
     [{ role: 'user', content: 'Ответь одним словом: ОК' }],
     false
   );

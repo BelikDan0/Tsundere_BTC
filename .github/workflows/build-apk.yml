@@ -24,16 +24,28 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Build Web & Capacitor or Native Android Project (Tsundere BTC)
+      - name: Install web dependencies and build dist bundle
         run: |
           if [ -f "public/icon.png" ]; then
             mkdir -p assets
             cp public/icon.png assets/icon-only.png
             cp public/icon.png assets/icon-foreground.png
           fi
-          if [ -f "package.json" ]; then
-            npm install
-            npm run build
+          npm install
+          npm run build
+
+      - name: Generate Android icons and build APK (Tsundere BTC)
+        run: |
+          if [ -f "app/build.gradle.kts" ]; then
+            # Root native Android project
+            if [ -f "assets/icon-only.png" ]; then
+              npx --yes @capacitor/assets generate --android --androidProjectPath . --iconBackgroundColor '#0B0E11' --iconBackgroundColorDark '#0B0E11' || true
+            fi
+            chmod +x gradlew
+            ./gradlew assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk ./app-debug.apk
+          else
+            # Capacitor Android project in ./android
             npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/assets
             if [ ! -d "android" ]; then
               npx cap add android
@@ -54,10 +66,6 @@ jobs:
             chmod +x gradlew
             ./gradlew assembleDebug
             cp app/build/outputs/apk/debug/app-debug.apk ../app-debug.apk
-          else
-            chmod +x gradlew
-            ./gradlew assembleDebug
-            cp app/build/outputs/apk/debug/app-debug.apk ./app-debug.apk
           fi
 
       - name: Upload app-debug.apk Artifact
