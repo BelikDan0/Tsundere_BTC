@@ -596,6 +596,7 @@ private fun RadarTabView(
             uiState = uiState,
             onToggleSound = viewModel::toggleSound,
             onToggleKeepScreenOn = viewModel::toggleKeepScreenOn,
+            onToggleBackgroundService24x7 = viewModel::toggleBackgroundService24x7,
             onTestSiren = viewModel::playTestSiren,
             onTestNotification = viewModel::sendTestNotification,
             onTelegramTokenChange = viewModel::updateTelegramBotToken,

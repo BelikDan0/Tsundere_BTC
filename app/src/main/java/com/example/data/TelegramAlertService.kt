@@ -17,6 +17,7 @@ class TelegramAlertService(context: Context) {
         private const val KEY_BOT_TOKEN = "tg_bot_token"
         private const val KEY_CHAT_ID = "tg_chat_id"
         private const val KEY_KEEP_SCREEN_ON = "keep_screen_on_wakelock"
+        private const val KEY_BACKGROUND_SERVICE_24X7 = "background_service_24x7_fgs"
         private const val KEY_LARGE_UI_SCALE = "ui_scale_large_mode"
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
     }
@@ -45,6 +46,12 @@ class TelegramAlertService(context: Context) {
 
     fun saveKeepScreenOn(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_KEEP_SCREEN_ON, enabled).apply()
+    }
+
+    fun getBackgroundService24x7(): Boolean = prefs.getBoolean(KEY_BACKGROUND_SERVICE_24X7, true)
+
+    fun saveBackgroundService24x7(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_BACKGROUND_SERVICE_24X7, enabled).apply()
     }
 
     fun getLargeUiScale(): Boolean = prefs.getBoolean(KEY_LARGE_UI_SCALE, false)

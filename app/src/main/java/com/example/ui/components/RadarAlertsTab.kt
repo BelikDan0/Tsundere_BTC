@@ -104,6 +104,7 @@ fun RadarAndAlertsTabContent(
     uiState: TerminalUiState,
     onToggleSound: () -> Unit,
     onToggleKeepScreenOn: (Boolean) -> Unit,
+    onToggleBackgroundService24x7: (Boolean) -> Unit = {},
     onTestSiren: (SirenTone) -> Unit,
     onTestNotification: () -> Unit,
     onTelegramTokenChange: (String) -> Unit,
@@ -139,6 +140,7 @@ fun RadarAndAlertsTabContent(
     ) { granted ->
         notifGranted = granted
         if (granted) {
+            onToggleBackgroundService24x7(true)
             onTestNotification()
         }
     }
@@ -151,7 +153,7 @@ fun RadarAndAlertsTabContent(
             .testTag("radar_alerts_tab_content"),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // 1. Background Notifications, Wake Lock & Dual Siren Control Card
+        // 1. Background Notifications, 24/7 ForegroundService, Wake Lock & Dual Siren Control Card
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
@@ -193,6 +195,86 @@ fun RadarAndAlertsTabContent(
                         text = String.format(Locale.US, "Буфер %02d:%02d / 15:00", mins, secs),
                         style = MonoSmall,
                         color = if (uiState.priceHistorySecondsCount >= 60) BullEmerald else TextTertiary
+                    )
+                }
+
+                // 24/7 Foreground Service Toggle ("Фоновый сервис 24/7 (в шторке Android)")
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(if (uiState.backgroundService24x7Enabled) BullEmeraldContainer else TerminalBg)
+                        .border(
+                            0.8.dp,
+                            if (uiState.backgroundService24x7Enabled) BullEmerald else TerminalBorder,
+                            RoundedCornerShape(6.dp)
+                        )
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.NotificationsActive,
+                            contentDescription = null,
+                            tint = if (uiState.backgroundService24x7Enabled) BullEmerald else TextSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.fgs_24x7_toggle_title),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextPrimary
+                                )
+                                if (uiState.backgroundService24x7Enabled) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .background(BullEmerald.copy(alpha = 0.2f))
+                                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.fgs_24x7_active_badge),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = BullEmerald
+                                        )
+                                    }
+                                }
+                            }
+                            Text(
+                                text = stringResource(R.string.fgs_24x7_toggle_subtitle),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSecondary
+                            )
+                        }
+                    }
+                    Switch(
+                        checked = uiState.backgroundService24x7Enabled,
+                        onCheckedChange = { enabled ->
+                            if (enabled && !notifGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                onToggleBackgroundService24x7(enabled)
+                            }
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = TerminalBg,
+                            checkedTrackColor = BullEmerald,
+                            uncheckedThumbColor = TextSecondary,
+                            uncheckedTrackColor = TerminalSurfaceElevated,
+                            uncheckedBorderColor = TerminalBorder
+                        ),
+                        modifier = Modifier.testTag("foreground_service_24x7_switch")
                     )
                 }
 

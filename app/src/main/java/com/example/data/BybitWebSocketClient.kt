@@ -104,6 +104,12 @@ class BybitWebSocketClient(
     @Volatile
     private var spotSocket: WebSocket? = null
 
+    @Volatile
+    private var lastLinearRxMs: Long = 0L
+
+    @Volatile
+    private var lastSpotRxMs: Long = 0L
+
     private var linearPingJob: Job? = null
     private var spotPingJob: Job? = null
     private var linearReconnectJob: Job? = null
@@ -114,7 +120,7 @@ class BybitWebSocketClient(
 
     fun start() {
         if (!isStarted.compareAndSet(false, true)) return
-        bootstrapInitialMarketSnapshot()
+        bootstrapInitialMarketSnapshot(includeRecentTrades = true)
         connectLinear()
         connectSpot()
     }
@@ -126,7 +132,7 @@ class BybitWebSocketClient(
         }
         linearAttempt = 0
         spotAttempt = 0
-        bootstrapInitialMarketSnapshot()
+        bootstrapInitialMarketSnapshot(includeRecentTrades = true)
         closeLinearSocket()
         closeSpotSocket()
         connectLinear()
@@ -135,25 +141,61 @@ class BybitWebSocketClient(
 
     /**
      * Called when the user returns to the app from another app (e.g. browser/Telegram on Xiaomi).
-     * Immediately refreshes REST ticker snapshot and verifies WebSocket liveness.
+     * If the 24/7 ForegroundService kept the sockets alive (messages received within last 20s),
+     * keeps the stream running seamlessly without triggering a reconnect state.
      */
     fun onAppResumed() {
         if (!isStarted.get()) {
             start()
             return
         }
-        bootstrapInitialMarketSnapshot()
-        val linearOk = runCatching { linearSocket?.send(PING_PAYLOAD) == true }.getOrDefault(false)
-        if (!linearOk) {
+        val now = System.currentTimeMillis()
+        val linearHealthy = (now - lastLinearRxMs < 22_000L) &&
+            runCatching { linearSocket?.send(PING_PAYLOAD) == true }.getOrDefault(false)
+        if (!linearHealthy) {
             linearAttempt = 0
+            bootstrapInitialMarketSnapshot(includeRecentTrades = true)
             closeLinearSocket()
             connectLinear()
+        } else {
+            bootstrapInitialMarketSnapshot(includeRecentTrades = false)
         }
-        val spotOk = runCatching { spotSocket?.send(PING_PAYLOAD) == true }.getOrDefault(false)
-        if (!spotOk) {
+
+        val spotHealthy = (now - lastSpotRxMs < 28_000L) &&
+            runCatching { spotSocket?.send(PING_PAYLOAD) == true }.getOrDefault(false)
+        if (!spotHealthy) {
             spotAttempt = 0
             closeSpotSocket()
             connectSpot()
+        }
+    }
+
+    /**
+     * Periodically invoked by BtcRadarForegroundService (24/7 background watchdog) while held
+     * under PARTIAL_WAKE_LOCK + WifiLock to guarantee sockets stay open and responsive 24/7.
+     */
+    fun ensureAliveInBackground() {
+        if (!isStarted.get()) {
+            start()
+            return
+        }
+        val now = System.currentTimeMillis()
+        val linearPingSent = runCatching { linearSocket?.send(PING_PAYLOAD) == true }.getOrDefault(false)
+        if (!linearPingSent || (lastLinearRxMs > 0L && now - lastLinearRxMs > 30_000L)) {
+            if (linearReconnectJob?.isActive != true) {
+                linearAttempt = 0
+                closeLinearSocket()
+                connectLinear()
+            }
+        }
+
+        val spotPingSent = runCatching { spotSocket?.send(PING_PAYLOAD) == true }.getOrDefault(false)
+        if (!spotPingSent || (lastSpotRxMs > 0L && now - lastSpotRxMs > 35_000L)) {
+            if (spotReconnectJob?.isActive != true) {
+                spotAttempt = 0
+                closeSpotSocket()
+                connectSpot()
+            }
         }
     }
 
@@ -209,7 +251,7 @@ class BybitWebSocketClient(
         }.getOrDefault(emptyList())
     }
 
-    private fun bootstrapInitialMarketSnapshot() {
+    private fun bootstrapInitialMarketSnapshot(includeRecentTrades: Boolean = true) {
         scope.launch(Dispatchers.IO) {
             // Seed initial ticker (lastPrice, fundingRate, openInterestValue)
             runCatching {
@@ -224,6 +266,7 @@ class BybitWebSocketClient(
                     }
                 }
             }
+            if (!includeRecentTrades) return@launch
             // Seed recent trades so the per-second chart renders immediately on launch
             runCatching {
                 val request = Request.Builder().url(REST_RECENT_TRADES_URL).build()
@@ -266,12 +309,14 @@ class BybitWebSocketClient(
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 if (webSocket !== linearSocket) return
                 linearAttempt = 0
+                lastLinearRxMs = System.currentTimeMillis()
                 webSocket.send(LINEAR_SUBSCRIBE_PAYLOAD)
                 _events.tryEmit(BybitStreamEvent.FuturesConnectionChanged(ConnectionStatus.ONLINE))
                 startLinearPing(webSocket)
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
+                lastLinearRxMs = System.currentTimeMillis()
                 parseLinearMessage(text)
             }
 
@@ -304,12 +349,14 @@ class BybitWebSocketClient(
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 if (webSocket !== spotSocket) return
                 spotAttempt = 0
+                lastSpotRxMs = System.currentTimeMillis()
                 webSocket.send(SPOT_SUBSCRIBE_PAYLOAD)
                 _events.tryEmit(BybitStreamEvent.SpotConnectionChanged(ConnectionStatus.ONLINE))
                 startSpotPing(webSocket)
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
+                lastSpotRxMs = System.currentTimeMillis()
                 parseSpotMessage(text)
             }
 

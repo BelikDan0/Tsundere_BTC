@@ -28,6 +28,9 @@ import com.example.model.RiskCalculatorUiState
 import com.example.model.SpotFuturesVerdict
 import com.example.model.TerminalUiState
 import com.example.model.TradeDirection
+import com.example.notification.BtcRadarForegroundService
+import com.example.notification.ForegroundRadarSnapshot
+import com.example.notification.RadarForegroundBridge
 import com.example.notification.RadarNotificationHelper
 import com.example.ui.util.TerminalFormatters
 import kotlinx.coroutines.Dispatchers
@@ -134,6 +137,7 @@ class TerminalViewModel(application: Application) : AndroidViewModel(application
 
     private var soundEnabled = true
     private var keepScreenOn = telegramService.getKeepScreenOn()
+    private var backgroundService24x7Enabled = telegramService.getBackgroundService24x7()
     private var isLargeUiScale = telegramService.getLargeUiScale()
     private var telegramBotToken = telegramService.getBotToken()
     private var telegramChatId = telegramService.getChatId()
@@ -157,13 +161,28 @@ class TerminalViewModel(application: Application) : AndroidViewModel(application
             previousPrice = previousPrice,
             price24hPercent = price24hPercent,
             keepScreenOn = keepScreenOn,
+            backgroundService24x7Enabled = backgroundService24x7Enabled,
             isLargeUiScale = isLargeUiScale
         )
     )
     val uiState: StateFlow<TerminalUiState> = _uiState.asStateFlow()
 
     init {
+        RadarForegroundBridge.registerCallbacks(
+            onWatchdogTick = {
+                wsClient.ensureAliveInBackground()
+                publishSnapshot()
+            },
+            onStoppedFromShade = {
+                synchronized(stateLock) {
+                    backgroundService24x7Enabled = false
+                }
+                telegramService.saveBackgroundService24x7(false)
+                publishSnapshot()
+            }
+        )
         syncWakeLock(keepScreenOn)
+        syncForegroundService24x7(backgroundService24x7Enabled)
         collectBybitEvents()
         startBackgroundRadarWorkerLoop()
         startUiSnapshotLoop()
@@ -230,6 +249,24 @@ class TerminalViewModel(application: Application) : AndroidViewModel(application
         telegramService.saveKeepScreenOn(enabled)
         syncWakeLock(enabled)
         publishSnapshot()
+    }
+
+    fun toggleBackgroundService24x7(enabled: Boolean) {
+        synchronized(stateLock) {
+            backgroundService24x7Enabled = enabled
+        }
+        telegramService.saveBackgroundService24x7(enabled)
+        syncForegroundService24x7(enabled)
+        publishSnapshot()
+    }
+
+    private fun syncForegroundService24x7(enabled: Boolean) {
+        val app = getApplication<Application>()
+        if (enabled) {
+            BtcRadarForegroundService.start(app)
+        } else {
+            BtcRadarForegroundService.stop(app)
+        }
     }
 
     fun toggleUiScale() {
@@ -312,10 +349,15 @@ class TerminalViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun sendTestNotification() {
-        val price = synchronized(stateLock) { lastPrice }
+        val (price, fgsEnabled) = synchronized(stateLock) {
+            lastPrice to backgroundService24x7Enabled
+        }
+        if (fgsEnabled) {
+            syncForegroundService24x7(true)
+        }
         notificationHelper.postRadarAlert(
-            title = "BTC Радар · Тест уведомления",
-            body = "Системные оповещения активны. Текущая цена BTC: ${TerminalFormatters.formatPrice(price)}"
+            title = "Tsundere BTC · Тест уведомления",
+            body = "Системные оповещения и радар 24/7 активны. Текущая цена BTC: ${TerminalFormatters.formatPrice(price)}"
         )
     }
 
@@ -465,6 +507,10 @@ class TerminalViewModel(application: Application) : AndroidViewModel(application
      * Called on ON_RESUME when returning from external browser / app on Xiaomi or other devices.
      */
     fun onAppResumed() {
+        val fgsEnabled = synchronized(stateLock) { backgroundService24x7Enabled }
+        if (fgsEnabled) {
+            syncForegroundService24x7(true)
+        }
         wsClient.onAppResumed()
         publishSnapshot()
         viewModelScope.launch(Dispatchers.IO) {
@@ -1096,6 +1142,7 @@ class TerminalViewModel(application: Application) : AndroidViewModel(application
                 crowdSkewVerdict = crowdVerdict,
                 soundEnabled = soundEnabled,
                 keepScreenOn = keepScreenOn,
+                backgroundService24x7Enabled = backgroundService24x7Enabled,
                 isLargeUiScale = isLargeUiScale,
                 telegramBotToken = telegramBotToken,
                 telegramChatId = telegramChatId,
@@ -1115,6 +1162,16 @@ class TerminalViewModel(application: Application) : AndroidViewModel(application
             )
         }
         _uiState.value = snapshot
+        RadarForegroundBridge.updateSnapshot(
+            ForegroundRadarSnapshot(
+                lastPrice = snapshot.lastPrice,
+                price24hPercent = snapshot.price24hPercent,
+                change1mPercent = snapshot.change1mPercent,
+                futuresOnline = snapshot.futuresStatus == ConnectionStatus.ONLINE,
+                spotOnline = snapshot.spotStatus == ConnectionStatus.ONLINE,
+                bufferSeconds = snapshot.priceHistorySecondsCount
+            )
+        )
     }
 
     private fun buildCandlesLocked(interval: ChartInterval): List<Candle> {

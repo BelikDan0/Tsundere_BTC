@@ -249,6 +249,7 @@ data class TerminalUiState(
     val crowdSkewVerdict: CrowdSkewVerdict = CrowdSkewVerdict.CALM,
     val soundEnabled: Boolean = true,
     val keepScreenOn: Boolean = true,
+    val backgroundService24x7Enabled: Boolean = true,
     val isLargeUiScale: Boolean = false,
     val telegramBotToken: String = "",
     val telegramChatId: String = "",

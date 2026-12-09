@@ -178,6 +178,9 @@
     <string name="risk_danger_under_1pct_warning">Красным выделены плечи, где до ликвидации меньше 1% от точки входа — обычный рыночный шум может закрыть сделку в ноль.</string>
     <string name="wakelock_toggle_title">Не гасить экран (Wake Lock)</string>
     <string name="wakelock_toggle_subtitle">Удерживает экран и фоновый радар активными без засыпания</string>
+    <string name="fgs_24x7_toggle_title">Фоновый сервис 24/7 (в шторке Android)</string>
+    <string name="fgs_24x7_toggle_subtitle">Держит WebSocket Bybit, график и радар активными при выключенном экране и в других приложениях (защита от заморозки Android / Xiaomi)</string>
+    <string name="fgs_24x7_active_badge">АКТИВЕН В ШТОРКЕ 24/7</string>
     <string name="tg_card_title">Дублировать тревоги в Telegram</string>
     <string name="tg_card_subtitle">Авто-отправка срабатываний радара и цены BTC в ваш чат</string>
     <string name="tg_bot_token_label">Bot Token (от @BotFather)</string>
@@ -186,8 +189,8 @@
     <string name="tg_chat_id_placeholder">Например: 123456789 или -100...</string>
     <string name="tg_test_btn">Тест в Telegram</string>
     <string name="tg_sending_btn">Отправка…</string>
-    <string name="android_battery_tip_title">Памятка для фоновой работы на Android (.apk)</string>
-    <string name="android_battery_tip_body">На Android после установки APK зайдите в Настройки → Приложения → Tsundere BTC → Батарея → Без ограничений, чтобы система не закрывала радар в фоне.</string>
+    <string name="android_battery_tip_title">Памятка для Xiaomi (MIUI / HyperOS) и Android</string>
+    <string name="android_battery_tip_body">Включите «Фоновый сервис 24/7» выше — в шторке появится постоянная плашка с живой ценой BTC, которая запрещает Android замораживать сокет Bybit. На Xiaomi дополнительно включите «Автозапуск» и «Контроль активности → Нет ограничений».</string>
     <string name="tab_radar_short">Радар</string>
     <string name="tab_risk_short">Плечи</string>
     <string name="ai_deep_run_btn">Глубокий ИИ-анализ</string>
